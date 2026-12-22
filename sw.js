@@ -1,4 +1,4 @@
-const CACHE='inventory-ocr-v0.1.2';
+const CACHE='inventory-ocr-v0.1.3';
 const SHELL=['./','./index.html','./style.css?v=0.1.2','./app.js?v=0.1.2','./parser.js?v=0.1.2','./label-vision.js','./label-vision.js?v=0.1.2','./barcode-worker.js?v=0.1.1','./manifest.json','./icon-192.png','./icon-512.png','./sample-label.png','./vendor/tesseract.min.js','./vendor/worker.min.js','./vendor/zxing.min.js'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(url=>new Request(url,{cache:"reload"})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('inventory-ocr-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
