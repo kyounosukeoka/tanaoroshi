@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id), absolute=name=>new URL(name,location.href).href;
-const state={rows:new Map(),db:null,worker:null,initializing:null,working:false,paused:false,stream:null,capturing:false,filter:'all',limit:80,editId:null,editURL:null,thumbURLs:[],initMs:null,barcode:null,barcodeSeq:0};
+const state={rows:new Map(),db:null,worker:null,initializing:null,working:false,paused:false,stream:null,capturing:false,filter:'all',limit:80,recentLimit:30,editId:null,editURL:null,thumbURLs:[],initMs:null,barcode:null,barcodeSeq:0};
 const statuses={queued:'未処理',processing:'認識中',review:'要確認',error:'認識失敗',confirmed:'確認済'};
 const labels={heading:'品番',part:'品番',name:'品名',english:'英語品名',lot:'ロット／識別番号',dateCode:'日付等コード',packageQty:'包装数量',actualQty:'現物数量',location:'保管場所',note:'備考'};
 const fieldNames=['part','name','english','lot','dateCode','packageQty','actualQty','location','note','condition'];
@@ -29,7 +29,7 @@ function render(){const rows=sorted();$('total').textContent=rows.length;$('tabC
  $('last').textContent=fmtMs(measured[0]?.processingMs);$('initTime').textContent=fmtMs(state.initMs);$('avgWait').textContent=fmtMs(measured.length?measured.reduce((a,r)=>a+(r.waitMs||0),0)/measured.length:null);
  $('resume').hidden=!pending().length||state.working;$('clear').disabled=state.working||state.capturing||!rows.length;
  const previous=state.thumbURLs;state.thumbURLs=[];
- renderList($('recent'),rows.slice(0,3));
+ const recent=$('recent'),recentTop=recent.scrollTop;renderList(recent,rows.slice(0,state.recentLimit));recent.scrollTop=recentTop;
  const q=$('search').value.normalize('NFKC').toLowerCase().trim();
  const filtered=rows.filter(r=>(state.filter==='all'||(state.filter==='check'&&['review','error'].includes(r.status))||(state.filter==='done'&&r.status==='confirmed')||(state.filter==='pending'&&['queued','processing'].includes(r.status)))&&(!q||Object.values(r.fields||{}).join(' ').normalize('NFKC').toLowerCase().includes(q)));
  if(!$('recordsView').hidden){renderList($('records'),filtered.slice(0,state.limit));$('more').hidden=filtered.length<=state.limit;}else{$('records').replaceChildren();$('more').hidden=true;}
@@ -201,6 +201,7 @@ $('preload').onclick=async()=>{state.paused=false;try{await ensureEngine();pump(
 $('resume').onclick=()=>{state.paused=false;pump();};
 $('sample').onclick=async()=>{try{const resp=await fetch('sample-label.png');if(!resp.ok)throw Error('試験画像の読み込みに失敗');await enqueue(await resp.blob(),'sample-label.png',{isSample:true});state.paused=false;pump();toast('試験画像を登録しました');}catch(e){toast(safeError(e));}};
 $('location').addEventListener('input',()=>{try{localStorage.setItem('ocr-current-location',$('location').value);}catch(_){}});
+$('recent').addEventListener('scroll',()=>{const el=$('recent');if(el.scrollHeight-el.scrollTop-el.clientHeight>152)return;const rows=sorted();if(state.recentLimit>=rows.length)return;const frag=document.createDocumentFragment();rows.slice(state.recentLimit,state.recentLimit+30).forEach(r=>frag.append(recordNode(r)));state.recentLimit+=30;el.append(frag);},{passive:true});
 $('search').oninput=()=>{state.limit=80;render();};document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{state.filter=b.dataset.filter;state.limit=80;document.querySelectorAll('[data-filter]').forEach(v=>v.classList.toggle('active',v===b));render();});$('more').onclick=()=>{state.limit+=80;render();};
 $('closeEdit').onclick=closeEditor;$('editForm').onsubmit=e=>{e.preventDefault();saveEdit(true);};$('saveDraft').onclick=()=>saveEdit(false);
 $('delete').onclick=async()=>{if(!confirm('この1件の写真と記録を削除しますか？'))return;try{await remove(state.editId);closeEditor();toast('削除しました');}catch(e){toast(safeError(e));}};
