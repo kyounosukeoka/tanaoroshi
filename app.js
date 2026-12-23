@@ -143,11 +143,12 @@ async function pump(){
 async function enqueue(blob,filename,meta={}){
  if(!state.db)throw Error('端末内の保存領域が利用できません');
  if(!blob||!blob.size)throw Error('空の画像です');
+ if(locationIncomplete('scanLocationPicker'))throw Error('保管場所はアルファベットと数字の両方を選んでください');
  const createdAt=now(),id=crypto.randomUUID?crypto.randomUUID():String(createdAt)+'-'+Math.random().toString(36).slice(2);
  const row={id,createdAt,queuedAt:createdAt,filename,blob,status:'queued',fields:{...blank(),location:$('location').value.trim()},raw:'',codes:[],warnings:[],isSample:!!meta.isSample,captureMs:meta.captureMs??null};
  await put(row);return row;
 }
-async function addFiles(files){if(!files.length)return;let ok=0;const previous=state.capturing;state.capturing=true;render();try{for(const file of files){try{await enqueue(file,file.name);ok++;state.paused=false;pump();}catch(e){toast(safeError(e));break;}}}finally{state.capturing=previous;render();toast(ok+'枚を保存しました。読み取りを継続します。');}}
+async function addFiles(files){if(!files.length)return;if(locationIncomplete('scanLocationPicker')){toast('保管場所はアルファベットと数字の両方を選んでください');return;}let ok=0;const previous=state.capturing;state.capturing=true;render();try{for(const file of files){try{await enqueue(file,file.name);ok++;state.paused=false;pump();}catch(e){toast(safeError(e));break;}}}finally{state.capturing=previous;render();toast(ok+'枚を保存しました。読み取りを継続します。');}}
 async function startCamera(){
  if(state.stream)return;if(!navigator.mediaDevices?.getUserMedia){toast('HTTPS環境でカメラをご利用ください。写真の選択も可能です。');return;}
  $('startCamera').disabled=true;$('cameraState').textContent='接続中';
@@ -157,7 +158,7 @@ async function startCamera(){
 }
 function stopCamera(){stopFocus();if(state.stream){state.stream.getTracks().forEach(t=>t.stop());state.stream=null;}$('video').srcObject=null;$('video').hidden=true;$('guide').hidden=true;$('cameraEmpty').hidden=false;$('cameraControls').hidden=true;$('cameraState').textContent='停止中';$('cameraState').className='tag';}
 async function capture(){
- if(state.capturing||!state.stream)return;const v=$('video'),box=$('cameraBox'),guide=$('guide');if(!v.videoWidth||v.readyState<2){toast('カメラの準備を待ってください');return;}
+ if(state.capturing||!state.stream)return;if(locationIncomplete('scanLocationPicker')){toast('保管場所はアルファベットと数字の両方を選んでください');return;}const v=$('video'),box=$('cameraBox'),guide=$('guide');if(!v.videoWidth||v.readyState<2){toast('カメラの準備を待ってください');return;}
  state.capturing=true;$('capture').disabled=true;const start=performance.now();
  try{
  const br=box.getBoundingClientRect(),gr=guide.getBoundingClientRect();const scale=Math.max(br.width/v.videoWidth,br.height/v.videoHeight);const dx=(br.width-v.videoWidth*scale)/2,dy=(br.height-v.videoHeight*scale)/2;const sx=Math.max(0,(gr.left-br.left-dx)/scale),sy=Math.max(0,(gr.top-br.top-dy)/scale),sw=Math.min(v.videoWidth-sx,gr.width/scale),sh=Math.min(v.videoHeight-sy,gr.height/scale);
@@ -172,10 +173,10 @@ function renderNameChoices(row){
  const group=document.createElement('div');group.className='name-options';
  for(const n of names){const b=document.createElement('button');b.type='button';b.className='secondary name-option';b.textContent=n.text+(n.height?' · '+n.height+'px':'');b.onclick=()=>{$('editForm').elements.name.value=n.text;};group.append(b);}el.append(group);
 }
-function openEditor(id){const row=state.rows.get(id);if(!row||['queued','processing'].includes(row.status))return;state.editId=id;if(state.editURL)URL.revokeObjectURL(state.editURL);state.editURL=URL.createObjectURL(row.blob);$('editImage').src=state.editURL;const form=$('editForm');for(const k of fieldNames)form.elements[k].value=row.fields?.[k]??'';syncQuick();renderNameChoices(row);$('editStatus').textContent=[statuses[row.status],row.isSample?'テスト画像':'',new Date(row.createdAt).toLocaleString('ja-JP')].filter(Boolean).join(' ／ ');const warnings=[...(row.warnings||[]),...(row.error?[row.error]:[])];$('warnings').textContent=warnings.join(' ・ ');$('warnings').hidden=!warnings.length;$('rawOcr').textContent=row.raw||'（認識原文なし）';$('rawBarcode').textContent=(row.codes||[]).map(c=>c.zone+'：'+c.value+' ('+c.format+')').join('\n')||'バーコード未認識';$('editTiming').textContent='処理 '+fmtMs(row.processingMs)+' ／ 待ち '+fmtMs(row.waitMs)+' ／ 撮影画像化 '+fmtMs(row.captureMs)+' ／ OCR信頼度 '+(Number.isFinite(row.confidence)?Math.round(row.confidence)+'%':'—')+(Number.isFinite(row.maskCount)?' ／ バーコード除外 '+row.maskCount+'箇所'+(row.cropped?' ／ ラベル領域補正あり':''):'');$('editDialog').showModal();}
+function openEditor(id){const row=state.rows.get(id);if(!row||['queued','processing'].includes(row.status))return;state.editId=id;if(state.editURL)URL.revokeObjectURL(state.editURL);state.editURL=URL.createObjectURL(row.blob);$('editImage').src=state.editURL;const form=$('editForm');for(const k of fieldNames)form.elements[k].value=row.fields?.[k]??'';syncQuick();syncLocationPicker('editLocationPicker');renderNameChoices(row);$('editStatus').textContent=[statuses[row.status],row.isSample?'テスト画像':'',new Date(row.createdAt).toLocaleString('ja-JP')].filter(Boolean).join(' ／ ');const warnings=[...(row.warnings||[]),...(row.error?[row.error]:[])];$('warnings').textContent=warnings.join(' ・ ');$('warnings').hidden=!warnings.length;$('rawOcr').textContent=row.raw||'（認識原文なし）';$('rawBarcode').textContent=(row.codes||[]).map(c=>c.zone+'：'+c.value+' ('+c.format+')').join('\n')||'バーコード未認識';$('editTiming').textContent='処理 '+fmtMs(row.processingMs)+' ／ 待ち '+fmtMs(row.waitMs)+' ／ 撮影画像化 '+fmtMs(row.captureMs)+' ／ OCR信頼度 '+(Number.isFinite(row.confidence)?Math.round(row.confidence)+'%':'—')+(Number.isFinite(row.maskCount)?' ／ バーコード除外 '+row.maskCount+'箇所'+(row.cropped?' ／ ラベル領域補正あり':''):'');$('editDialog').showModal();}
 function closeEditor(){$('editDialog').close();}
 $('editDialog').addEventListener('close',()=>{state.editId=null;if(state.editURL){URL.revokeObjectURL(state.editURL);state.editURL=null;}$('editImage').removeAttribute('src');});
-async function saveEdit(confirm){const row=state.rows.get(state.editId);if(!row)return;const fields={};for(const k of fieldNames)fields[k]=$('editForm').elements[k].value.trim();
+async function saveEdit(confirm){const row=state.rows.get(state.editId);if(!row)return;if(locationIncomplete('editLocationPicker')){toast('保管場所はアルファベットと数字の両方を選んでください');return;}const fields={};for(const k of fieldNames)fields[k]=$('editForm').elements[k].value.trim();
  if(confirm&&(!fields.part||!/^(0|[1-9]\d*)$/.test(fields.actualQty))){toast('確認済みにするには品番と0以上の整数の現物数量が必要です。');return;}
  if(fields.packageQty&&!/^\d+$/.test(fields.packageQty)){toast('包装数量は空欄または整数で入力してください');return;}
  if(fields.actualQty&&!/^\d+$/.test(fields.actualQty)){toast('現物数量は空欄または整数で入力してください');return;}
@@ -206,9 +207,32 @@ $('closeExport').onclick=()=>$('exportDialog').close();$('exportConfirmed').oncl
 $('clear').onclick=async()=>{if(state.working||state.capturing||!confirm('全ての写真、読み取り結果、確認済み記録を削除します。実行しますか？'))return;try{await idbChange(s=>s.clear());state.rows.clear();render();toast('全記録を削除しました');}catch(e){toast(safeError(e));}};
 window.addEventListener('pagehide',()=>stopCamera());
 async function init(){
- try{state.db=await openDB();const rows=await getAll();for(let row of rows){if(row.status==='processing'){row={...row,status:'queued',queuedAt:now()};await put(row,false);}else state.rows.set(row.id,row);}try{$('location').value=localStorage.getItem('ocr-current-location')||'';}catch(_){}render();}
+ try{state.db=await openDB();const rows=await getAll();for(let row of rows){if(row.status==='processing'){row={...row,status:'queued',queuedAt:now()};await put(row,false);}else state.rows.set(row.id,row);}try{$('location').value=localStorage.getItem('ocr-current-location')||'';}catch(_){}syncLocationPicker('scanLocationPicker');render();}
  catch(e){engineStatus('保存不可','端末内データベースを開けません：'+safeError(e),0,'error');toast('記録を保存できないため、このブラウザーでは撮影できません');['startCamera','files','devicePhoto','sample','preload'].forEach(id=>$(id).disabled=true);}
  if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
+}
+function renderLocationPicker(picker){
+ const input=picker.querySelector('input[type=hidden]'),{letter='',number=''}=picker.dataset;
+ picker.querySelectorAll('[data-location-letter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.locationLetter===letter)));
+ picker.querySelectorAll('[data-location-number]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.locationNumber===number)));
+ const status=picker.querySelector('output');
+ status.textContent=letter&&number?letter+number:letter?letter+'・数字を選択':number?'アルファベットを選択・'+number:input.value?'既存：'+input.value:'未選択';
+}
+function syncLocationPicker(id){
+ const picker=$(id),input=picker.querySelector('input[type=hidden]'),match=/^([A-E])([1-5])$/.exec(input.value);
+ picker.dataset.letter=match?.[1]||'';picker.dataset.number=match?.[2]||'';renderLocationPicker(picker);
+}
+function locationIncomplete(id){const {letter,number}=$(id).dataset;return Boolean(letter)!==Boolean(number);}
+function updateLocationPicker(picker,letter,number){
+ picker.dataset.letter=letter;picker.dataset.number=number;
+ const input=picker.querySelector('input[type=hidden]');input.value=letter&&number?letter+number:'';
+ renderLocationPicker(picker);input.dispatchEvent(new Event('input',{bubbles:true}));
+}
+for(const id of ['scanLocationPicker','editLocationPicker']){
+ const picker=$(id);
+ picker.querySelectorAll('[data-location-letter]').forEach(b=>b.addEventListener('click',()=>updateLocationPicker(picker,b.dataset.locationLetter,picker.dataset.number||'')));
+ picker.querySelectorAll('[data-location-number]').forEach(b=>b.addEventListener('click',()=>updateLocationPicker(picker,picker.dataset.letter||'',b.dataset.locationNumber)));
+ picker.querySelector('[data-location-clear]').addEventListener('click',()=>updateLocationPicker(picker,'',''));
 }
 init();
 
@@ -233,5 +257,5 @@ function sharpness(c){return measure(c,0,0,c.width,c.height).score;}
 let focusTimer=null,lastShot=null,previousFrame=null,stable=0;
 function focusFrame(){const v=$('video'),br=$('cameraBox').getBoundingClientRect(),gr=$('guide').getBoundingClientRect();if(!v.videoWidth||!br.width||!gr.width||v.readyState<2)return null;const scale=Math.max(br.width/v.videoWidth,br.height/v.videoHeight),dx=(br.width-v.videoWidth*scale)/2,dy=(br.height-v.videoHeight*scale)/2,sx=Math.max(0,(gr.left-br.left-dx)/scale),sy=Math.max(0,(gr.top-br.top-dy)/scale),sw=Math.min(v.videoWidth-sx,gr.width/scale),sh=Math.min(v.videoHeight-sy,gr.height/scale);if(sw<1||sh<1)return null;return measure(v,sx,sy,sw,sh);}
 function frameDiff(a,b){if(!a||!b||a.length!==b.length)return 255;let s=0,n=0;for(let i=0;i<a.length;i+=7){s+=Math.abs(a[i]-b[i]);n++;}return s/n;}
-function startFocus(){stopFocus();$('focusTools').hidden=false;focusTimer=setInterval(()=>{try{const f=focusFrame();if(!f)return;const good=f.score>=100;$('guide').classList.toggle('focus-good',good);$('guide').classList.toggle('focus-bad',!good);$('focusStatus').textContent=(good?'鮮明さ良好':'ピント・距離を調整')+'（目安 '+Math.round(f.score)+'）';stable=good&&frameDiff(f.gray,previousFrame)<5?stable+1:0;previousFrame=f.gray;if($('autoCapture').checked&&stable>=4&&!state.capturing&&frameDiff(f.gray,lastShot)>18){stable=0;lastShot=f.gray;capture();}}catch(_){}},250);}
+function startFocus(){stopFocus();$('focusTools').hidden=false;focusTimer=setInterval(()=>{try{const f=focusFrame();if(!f)return;const good=f.score>=100;$('guide').classList.toggle('focus-good',good);$('guide').classList.toggle('focus-bad',!good);$('focusStatus').textContent=(good?'鮮明さ良好':'ピント・距離を調整')+'（目安 '+Math.round(f.score)+'）';stable=good&&frameDiff(f.gray,previousFrame)<5?stable+1:0;previousFrame=f.gray;if($('autoCapture').checked&&!locationIncomplete('scanLocationPicker')&&stable>=4&&!state.capturing&&frameDiff(f.gray,lastShot)>18){stable=0;lastShot=f.gray;capture();}}catch(_){}},250);}
 function stopFocus(){clearInterval(focusTimer);focusTimer=null;lastShot=null;previousFrame=null;stable=0;$('focusTools').hidden=true;$('autoCapture').checked=false;$('guide').classList.remove('focus-good','focus-bad');}
