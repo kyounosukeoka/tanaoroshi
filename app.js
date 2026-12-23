@@ -221,6 +221,8 @@ function syncQuick(){
 document.querySelectorAll('[data-qty]').forEach(b=>b.onclick=()=>{$('editForm').elements.actualQty.value=b.dataset.qty;syncQuick();});
 $('otherQty').oninput=()=>{const v=$('otherQty').value.trim();$('editForm').elements.actualQty.value=v;document.querySelectorAll('[data-qty]').forEach(b=>b.setAttribute('aria-pressed','false'));};
 document.querySelectorAll('#conditionButtons input').forEach(b=>b.onchange=()=>{$('editForm').elements.condition.value=b.checked?b.value:'';syncQuick();});
+function clearEditField(key){const input=key==='otherQty'?$('otherQty'):$('editForm').elements[key];if(!input)return;if(key==='otherQty'){$('editForm').elements.actualQty.value='';syncQuick();}else{input.value='';}input.focus({preventScroll:true});}
+document.querySelectorAll('#editForm [data-clear-field]').forEach(b=>b.addEventListener('click',()=>clearEditField(b.dataset.clearField)));
 function measure(source,sx,sy,sw,sh){
  const c=createCanvas(320,Math.max(3,Math.round(320*sh/sw))),ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(source,sx,sy,sw,sh,0,0,c.width,c.height);
  const d=ctx.getImageData(0,0,c.width,c.height).data,w=c.width,h=c.height,g=new Uint8Array(w*h);for(let i=0;i<g.length;i++)g[i]=(d[i*4]*77+d[i*4+1]*150+d[i*4+2]*29)>>8;
