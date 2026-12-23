@@ -142,7 +142,7 @@ async function pump(){
    let resultRow;
    try{
     const canvas=await imageToCanvas(running.blob);const analysis=analyzeBarcodes(canvas);
-    const masks=await analysis.masks,preset=running.preset||null;
+    const masks=await analysis.masks,preset=null;
     let masked=prepareOCR(canvas,masks,!!preset),usePreset=!!preset&&InventoryPresets.compatible(preset,masked);
     if(preset&&!usePreset)masked=prepareOCR(canvas,masks);
     const ocrCanvas=usePreset?InventoryPresets.regionCanvas(masked.canvas,preset):masked.canvas;
@@ -150,7 +150,7 @@ async function pump(){
     const raw=result.data.text||'';const parsed=usePreset?InventoryPresets.parseRegions(result.data.tsv,ocrCanvas.width,ocrCanvas.height,preset,codes):LabelParser.parse(raw,codes,result.data.tsv);
     const warnings=[...parsed.warnings];if(preset&&!usePreset)warnings.unshift('プリセットと写真の補正状態・縦横比が異なるため通常OCRで読み取りました。');if(usePreset&&!masked.cropped)warnings.unshift('ラベル位置の自動補正なし：指定枠と写真の位置が合っているか確認してください。');if(sharpness(canvas)<65)warnings.push('画像が不鮮明な可能性があります。ピントを確認してください');if(!raw.trim()&&!codes.length)warnings.push('認識結果が空です。画像を確認してください');
     if(Number.isFinite(result.data.confidence)&&result.data.confidence<65)warnings.push('OCRの信頼度が低い可能性があります');
-    resultRow={...running,status:'review',fields:{...blank(),...parsed.fields,location:row.fields.location,note:row.fields.note||'',actualQty:row.fields.actualQty??'',condition:row.fields.condition??''},raw,codes,warnings,nameCandidates:parsed.nameCandidates,maskCount:masked.maskCount,cropped:masked.cropped,angle:masked.angle,ocrVersion:'0.2.0',presetApplied:usePreset,printedPart:parsed.printedPart,confidence:result.data.confidence,processingMs:performance.now()-timer,finishedAt:now()};
+    resultRow={...running,status:'review',fields:{...blank(),...parsed.fields,location:row.fields.location,note:row.fields.note||'',actualQty:row.fields.actualQty??'',condition:row.fields.condition??''},raw,codes,warnings,nameCandidates:parsed.nameCandidates,maskCount:masked.maskCount,cropped:masked.cropped,angle:masked.angle,ocrVersion:'0.2.2',presetApplied:usePreset,printedPart:parsed.printedPart,confidence:result.data.confidence,processingMs:performance.now()-timer,finishedAt:now()};
    }catch(e){if(safeError(e).includes('60秒')){try{await worker.terminate();}catch(_){}state.worker=null;state.paused=true;$('preload').disabled=false;$('preload').textContent='OCRを再起動';engineStatus('処理中断','OCRの応答に時間がかかっています。再起動してください。',0,'error');}resultRow={...running,status:'error',error:safeError(e),warnings:['読み取りに失敗しました。再読み取りまたは手入力してください。'],finishedAt:now(),processingMs:null};}
    await put(resultRow);notifyDuplicate(resultRow);
   }
@@ -163,7 +163,7 @@ async function enqueue(blob,filename,meta={}){
  if(!blob||!blob.size)throw Error('空の画像です');
  if(locationIncomplete('scanLocationPicker'))throw Error('保管場所はアルファベットと数字の両方を選んでください');
  const createdAt=now(),id=crypto.randomUUID?crypto.randomUUID():String(createdAt)+'-'+Math.random().toString(36).slice(2);
- const row={id,createdAt,queuedAt:createdAt,filename,blob,preset:presetUI.snapshot(),status:'queued',fields:{...blank(),actualQty:'1',condition:'新品',location:$('location').value.trim()},raw:'',codes:[],warnings:[],isSample:!!meta.isSample,captureMs:meta.captureMs??null};
+ const row={id,createdAt,queuedAt:createdAt,filename,blob,preset:null,status:'queued',fields:{...blank(),actualQty:'1',condition:'新品',location:$('location').value.trim()},raw:'',codes:[],warnings:[],isSample:!!meta.isSample,captureMs:meta.captureMs??null};
  await put(row);return row;
 }
 async function addFiles(files){if(!files.length)return;if(locationIncomplete('scanLocationPicker')){toast('保管場所はアルファベットと数字の両方を選んでください');return;}let ok=0;const previous=state.capturing;state.capturing=true;render();try{for(const file of files){try{await enqueue(file,file.name);ok++;state.paused=false;pump();}catch(e){toast(safeError(e));break;}}}finally{state.capturing=previous;render();toast(ok+'枚を保存しました。読み取りを継続します。');}}
@@ -254,7 +254,7 @@ for(const id of ['scanLocationPicker','editLocationPicker']){
  picker.querySelectorAll('[data-location-number]').forEach(b=>b.addEventListener('click',()=>updateLocationPicker(picker,picker.dataset.letter||'',b.dataset.locationNumber)));
  picker.querySelector('[data-location-clear]').addEventListener('click',()=>updateLocationPicker(picker,'',''));
 }
-const presetUI=InventoryPresets.init({reference:preparePresetReference,toast});
+const presetUI={snapshot:()=>null};
 init();
 
 function syncQuick(){
