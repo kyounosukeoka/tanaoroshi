@@ -47,12 +47,12 @@ function parse(text,barcodes=[],tsv=''){
  const candidate=barcodes.find(b=>b.zone!=='lower'&&partPattern.test(code(b.value)));
  const part=top?code(top.value):printed||(candidate?code(candidate.value):'');
  // Text size is measured by median glyph/word bounding-box height, not a whole tilted line.
- // Exclude number/code/brand lines before ranking; Japanese wins only near a tie.
- const names=lineData.map(l=>classifyName(l,part,barcodes)).filter(Boolean);
- names.sort((a,b)=>{const sa=a.height*(a.language==='ja'?1.035:1),sb=b.height*(b.language==='ja'?1.035:1);return sb-sa||(a.language===b.language?0:a.language==='ja'?-1:1)||(b.confidence??0)-(a.confidence??0);});
+ // English-only mode: keep Japanese classification for later, but never adopt it as a name.
+ const names=lineData.map(l=>classifyName(l,part,barcodes)).filter(n=>n?.language==='en');
+ names.sort((a,b)=>b.height-a.height||(b.confidence??0)-(a.confidence??0));
  const unique=names.filter((n,i)=>names.findIndex(x=>x.text===n.text)===i);
- const name=unique[0]?.text||'';
- const english=unique.find(n=>n.language==='en')?.text||'';
+ const name=unique[0]?.text.normalize('NFKC')||'';
+ const english=name;
  const qtyText=lines.join(' ');
  const qtyMatch=qtyText.match(/(?:^|\s)(\d{1,5})\s*Q\s*['’\x60.‘]?\s*ty\b/i)||qtyText.match(/(?:Q\s*['’\x60.‘]?\s*ty|数量)\s*[:：]?\s*(\d{1,5})\b/i);
  // Short purely numeric lower barcodes (such as 1) are not lot identifiers.
@@ -65,7 +65,7 @@ function parse(text,barcodes=[],tsv=''){
  const warnings=[];
  if(!part)warnings.push('品番候補を特定できませんでした');
  if(top&&printed&&code(top.value)!==printed)warnings.push('バーコードと印字品番が一致しません');
- if(!name)warnings.push('品名を特定できませんでした');
+ if(!name)warnings.push('英語品名を特定できませんでした');
  if(unique[0]&&unique[0].confidence!==null&&unique[0].confidence<70)warnings.push('品名候補の文字認識を確認してください');
  if(!qtyMatch)warnings.push('包装数量を特定できませんでした');
  if(lot)warnings.push('ロット／識別番号の意味はラベル仕様に従って確認');
