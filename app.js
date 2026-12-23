@@ -145,7 +145,7 @@ async function enqueue(blob,filename,meta={}){
  if(!blob||!blob.size)throw Error('空の画像です');
  if(locationIncomplete('scanLocationPicker'))throw Error('保管場所はアルファベットと数字の両方を選んでください');
  const createdAt=now(),id=crypto.randomUUID?crypto.randomUUID():String(createdAt)+'-'+Math.random().toString(36).slice(2);
- const row={id,createdAt,queuedAt:createdAt,filename,blob,status:'queued',fields:{...blank(),location:$('location').value.trim()},raw:'',codes:[],warnings:[],isSample:!!meta.isSample,captureMs:meta.captureMs??null};
+ const row={id,createdAt,queuedAt:createdAt,filename,blob,status:'queued',fields:{...blank(),actualQty:'1',condition:'新品',location:$('location').value.trim()},raw:'',codes:[],warnings:[],isSample:!!meta.isSample,captureMs:meta.captureMs??null};
  await put(row);return row;
 }
 async function addFiles(files){if(!files.length)return;if(locationIncomplete('scanLocationPicker')){toast('保管場所はアルファベットと数字の両方を選んでください');return;}let ok=0;const previous=state.capturing;state.capturing=true;render();try{for(const file of files){try{await enqueue(file,file.name);ok++;state.paused=false;pump();}catch(e){toast(safeError(e));break;}}}finally{state.capturing=previous;render();toast(ok+'枚を保存しました。読み取りを継続します。');}}
