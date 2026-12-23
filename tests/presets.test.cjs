@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict'),P=require('../presets.js');
+const p={aspect:2,cropped:true,regions:{part:{x:0,y:0,w:.5,h:.2},name:{x:0,y:.3,w:1,h:.2},lot:{x:0,y:.75,w:.5,h:.2},packageQty:{x:.6,y:.6,w:.4,h:.15},dateCode:{x:.6,y:.8,w:.4,h:.2}}};
+const t=(line,x,y,w,h,s)=>[5,1,1,1,line,1,x,y,w,h,92,s].join('\t');
+const sample=[t(1,20,10,120,15,'V3-F2021'),t(2,600,10,100,25,'DUPLO'),t(3,20,160,100,20,'DRUM'),t(3,130,160,100,20,'GEAR'),t(3,240,160,50,20,'B4'),t(4,20,395,130,18,'C2831150'),t(5,700,310,30,18,'1'),t(5,750,310,40,18,"Q'ty"),t(6,700,430,90,18,'042021')].join('\n');
+const r=P.parseRegions(sample,1000,500,p,[{zone:'upper',value:'V3-F2021'}]);
+assert.deepEqual(r.fields,{part:'V3-F2021',name:'DRUM GEAR B4',english:'DRUM GEAR B4',lot:'C2831150',dateCode:'042021',packageQty:'1'});
+assert(P.compatible(p,{cropped:true,canvas:{width:1000,height:500}}));
+assert(!P.compatible(p,{cropped:false,canvas:{width:1000,height:500}}));
+assert(!P.compatible(p,{cropped:true,canvas:{width:500,height:500}}));
+assert(P.validRect(P.makeRect({x:.9,y:.8},{x:.1,y:.2})));
+assert.equal(P.parseRegions('',1000,500,{...p,regions:{name:p.regions.name}},[]).fields.name,'');
+console.log('Preset geometry and extraction tests passed');
